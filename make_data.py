@@ -17,6 +17,19 @@ clients = [
     (5, "Copperfield Capital", "Hedge fund", 0.40),
 ]
 
+# Made-up money for each client:
+# assets the bank holds for them, fees they paid this year, fees they paid last year
+financials = {
+    1: (42_000_000_000, 6_300_000, 6_900_000),
+    2: (28_000_000_000, 3_400_000, 3_300_000),
+    3: (6_000_000_000, 2_400_000, 2_000_000),
+    4: (35_000_000_000, 4_200_000, 4_100_000),
+    5: (9_000_000_000, 3_600_000, 3_800_000),
+}
+
+# A separate random generator for trade sizes, so the requests stay the same
+trade_sizes = random.Random(3)
+
 # request type: how many days the team has to finish it
 days_allowed = {
     "Failed trade": 2,
@@ -34,7 +47,10 @@ db.execute("""
     CREATE TABLE clients (
         client_id   INTEGER PRIMARY KEY,
         name        TEXT,
-        client_type TEXT
+        client_type TEXT,
+        assets_held INTEGER,        -- total assets the bank holds for them, in dollars
+        revenue_this_year INTEGER,  -- fees they paid this year, in dollars
+        revenue_last_year INTEGER
     )
 """)
 db.execute("""
@@ -46,12 +62,14 @@ db.execute("""
         opened_date  TEXT,
         due_date     TEXT,
         closed_date  TEXT,   -- empty (NULL) means it is still open
-        status       TEXT
+        status       TEXT,
+        trade_value  INTEGER -- only failed trades have one, in dollars
     )
 """)
 
 for client_id, name, client_type, late_chance in clients:
-    db.execute("INSERT INTO clients VALUES (?, ?, ?)", (client_id, name, client_type))
+    db.execute("INSERT INTO clients VALUES (?, ?, ?, ?, ?, ?)",
+               (client_id, name, client_type, *financials[client_id]))
 
 for request_id in range(1, 41):
     client_id, name, client_type, late_chance = random.choice(clients)
@@ -75,10 +93,14 @@ for request_id in range(1, 41):
     else:
         closed, status = None, "Open"
 
+    trade_value = None
+    if request_type == "Failed trade":
+        trade_value = trade_sizes.randint(4, 40) * 500_000
+
     db.execute(
-        "INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (request_id, client_id, request_type, priority,
-         opened.isoformat(), due.isoformat(), closed, status),
+         opened.isoformat(), due.isoformat(), closed, status, trade_value),
     )
 
 db.commit()

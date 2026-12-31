@@ -1,15 +1,14 @@
 # Client Tracker
 
-A small dashboard that shows a client service team which clients need attention first, and why.
+A small dashboard that shows a client service team which clients need attention first, and how much money is involved.
 
-**All clients and requests are made up.** I built this to learn what a client service team at a bank deals with day to day.
+**All clients, requests and dollar amounts are made up.** I built this to learn what a client service team at a bank deals with day to day.
 
 ## What it does
 
-- Shows how many requests are open, how many are overdue, and the average days to fix one
-- Ranks overdue requests so the most urgent one is on top
-- Shows which clients have the most overdue requests
-- Gives a short "before you call them" summary for any client, with their full history
+- **Today:** ranks overdue requests, shows what's due in the next 2 days, and flags problems that keep happening
+- **The money:** shows how much of the bank's fees come from clients who are waiting, plus each client's fee rate and change from last year
+- **Before you call:** a quick summary of any client, with their money and full history
 
 ## How it decides what's urgent
 
@@ -19,6 +18,16 @@ A small dashboard that shows a client service team which clients need attention 
 4. Fee question
 
 If two requests are the same type, the one that has been overdue longer goes first.
+
+## How the money math works
+
+- **Fees from waiting clients:** yearly fees from every client with at least one overdue request. This is how much business is involved, not a prediction of what would be lost.
+- **Fee rate:** yearly fees divided by assets held, in basis points (1 basis point is 0.01%)
+- **Cost of a failed trade:** trade value x 4% a year x days stuck / 360. The 4% is my assumption.
+
+## Why not use an issue tracker?
+
+A real team would log these in a tool like ServiceNow or Salesforce. This project focuses on what to do with that data: who to call first, what keeps going wrong, and how much money is involved.
 
 ## What I noticed
 
