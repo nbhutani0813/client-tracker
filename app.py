@@ -85,7 +85,8 @@ worklist = run_sql(f"""
            requests.request_type AS "Problem",
            requests.due_date AS "Due date",
            CAST(julianday({TODAY}) - julianday(requests.due_date) AS INTEGER) AS "Days overdue",
-           clients.revenue_this_year AS "Client's yearly fees"
+           clients.revenue_this_year AS "Client's yearly fees",
+           COALESCE(requests.trade_value, 0) AS trade_value  -- 0 if it isn't a failed trade
     FROM requests
     JOIN clients ON clients.client_id = requests.client_id
     WHERE {OVERDUE}
@@ -167,7 +168,9 @@ col2.metric("Overdue", len(worklist))
 col3.metric("Fees from waiting clients", money(waiting_revenue))
 col4.metric("Cash stuck in failed trades", money(failed_trades["trade_value"].sum()))
 
-today_tab, money_tab, client_tab = st.tabs(["Today", "The money", "Before you call"])
+today_tab, money_tab, what_if_tab, client_tab = st.tabs(
+    ["Today", "The money", "What if", "Before you call"]
+)
 
 # ---------- Tab 1: Today ----------
 with today_tab:
@@ -180,7 +183,7 @@ with today_tab:
     st.subheader("Work on these first")
     st.write("Most urgent type of problem first. If two are the same type, the older one goes first.")
     st.dataframe(
-        worklist.style
+        worklist.drop(columns="trade_value").style
         .format({"Client's yearly fees": money})
         .set_properties(subset=["Days overdue"], color="#e5484d", **{"font-weight": "bold"}),
         hide_index=True,
@@ -240,7 +243,50 @@ with money_tab:
     else:
         st.write("No open failed trades.")
 
-# ---------- Tab 3: Before you call ----------
+# ---------- Tab 3: What if ----------
+with what_if_tab:
+    st.subheader("What if you fix these today?")
+    st.write("You can't fix everything at once. Pick what you'd work on and see what changes.")
+
+    def fix_label(i):
+        row = worklist.loc[i]
+        return f"{row['Client']}: {row['Problem'].lower()} ({days_text(row['Days overdue'])} overdue)"
+
+    fixed = st.multiselect("Fix these", list(worklist.index), format_func=fix_label)
+
+    # Take out the ones you fixed. A client is still waiting if they have anything left.
+    left = worklist.drop(index=fixed)
+    fees_before = waiting_revenue
+    fees_after = clients.loc[clients["name"].isin(left["Client"]), "revenue_this_year"].sum()
+    cash_before = worklist["trade_value"].sum()
+    cash_after = left["trade_value"].sum()
+
+    def change_text(before, after):
+        """Show how much a number went down, or nothing if it didn't change."""
+        return f"-{money(before - after)}" if after < before else None
+
+    x, y, z = st.columns(3)
+    x.metric("Overdue", len(left), f"-{len(fixed)}" if fixed else None, delta_color="inverse")
+    y.metric("Fees from waiting clients", money(fees_after),
+             change_text(fees_before, fees_after), delta_color="inverse")
+    z.metric("Cash stuck in overdue trades", money(cash_after),
+             change_text(cash_before, cash_after), delta_color="inverse")
+    st.caption("A client counts as waiting until everything overdue for them is fixed.")
+
+    st.subheader("What if a client pays more or less next year?")
+    left_side, right_side = st.columns(2)
+    changed = left_side.selectbox("Client", clients["name"], key="what_if_client")
+    percent_change = right_side.slider("Change in their yearly fees", -100, 50, -10, step=5, format="%d%%")
+
+    client_fees = clients.loc[clients["name"] == changed, "revenue_this_year"].iloc[0]
+    new_total = total_revenue + client_fees * percent_change / 100
+    total_change = (new_total / total_revenue - 1) * 100
+
+    st.metric("Total yearly fees", money(new_total), f"{total_change:+.1f}% from {money(total_revenue)} now")
+    st.caption("-100% means they leave. This assumes every other client stays the same. "
+               "It's a what-if, not a prediction.")
+
+# ---------- Tab 4: Before you call ----------
 with client_tab:
     names = sorted(clients["name"])
     # Start on the client with the most urgent problem

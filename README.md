@@ -8,6 +8,7 @@ A small dashboard that shows a client service team which clients need attention 
 
 - **Today:** ranks overdue requests, shows what's due in the next 2 days, and flags problems that keep happening
 - **The money:** shows how much of the bank's fees come from clients who are waiting, plus each client's fee rate and change from last year
+- **What if:** pick which problems to fix today, or change what a client pays next year, and see what happens to the numbers
 - **Before you call:** a quick summary of any client, with their money and full history
 
 ## How it decides what's urgent
